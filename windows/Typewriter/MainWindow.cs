@@ -30,17 +30,16 @@ public sealed class MainWindow : Window
     private readonly TextBlock words = new();
     private readonly TextBlock sectionTitle = new();
     private readonly DispatcherTimer autosave = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly DockPanel header = new();
+    private readonly Border tray = new();
     private readonly DockPanel footer = new();
     private readonly Popup preferencesPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Top };
     private readonly Button soundButton;
     private readonly Button lightButton;
     private readonly Button settingsButton;
-    private readonly Button leaveFocus;
+    private bool controlsPinned;
     private bool loading;
     private bool trash;
     private bool libraryVisible;
-    private bool focused;
     private bool fullscreen;
     private WindowState previousState;
     private PaperTheme Theme => PaperTheme.For(Session.Preferences.Theme);
@@ -58,39 +57,52 @@ public sealed class MainWindow : Window
         BuildLibrary(); root.Children.Add(sidebar);
         Grid.SetColumn(stage, 1); root.Children.Add(stage); stage.Children.Add(Page);
 
-        header.Margin = new Thickness(34, 35, 34, 0); header.VerticalAlignment = VerticalAlignment.Top;
-        var library = IconButton("\uE700", "Library · Ctrl+Shift+L", () => ToggleLibrary());
-        library.Margin = new Thickness(0, 0, 18, 0); DockPanel.SetDock(library, Dock.Left); header.Children.Add(library);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        actions.Children.Add(IconButton("\uE740", "Focus mode · Escape to leave", () => SetFocusMode(true)));
-        var menuButton = IconButton("\uE712", "Note actions", () => { });
-        menuButton.Click += (_, _) => { menuButton.ContextMenu = NoteMenu(); menuButton.ContextMenu.IsOpen = true; };
-        actions.Children.Add(menuButton); DockPanel.SetDock(actions, Dock.Right); header.Children.Add(actions);
-        var names = new StackPanel();
-        names.Children.Add(new TextBlock { Text = "T Y P E W R I T E R", FontFamily = new FontFamily("Consolas"), FontSize = 9, Opacity = 0.45, Margin = new Thickness(0, 0, 0, 7) });
-        title.FontFamily = new FontFamily("Georgia"); title.FontSize = 16; title.BorderThickness = new Thickness(0);
-        title.Background = Brushes.Transparent; title.Padding = new Thickness(0); title.FocusVisualStyle = null;
-        title.MaxWidth = 380; title.HorizontalAlignment = HorizontalAlignment.Left; title.MinWidth = 180;
-        AutomationProperties.SetName(title, "Note title");
-        title.TextChanged += (_, _) => { if (!loading) { Session.Edit(title: title.Text); MarkDirty(); } };
-        names.Children.Add(title); header.Children.Add(names); stage.Children.Add(header);
-
-        footer.Margin = new Thickness(34, 0, 34, 23); footer.VerticalAlignment = VerticalAlignment.Bottom;
+        tray.Child = footer;
+        tray.Visibility = Visibility.Collapsed;
+        tray.MaxWidth = 660; tray.Height = 48;
+        tray.Padding = new Thickness(10, 0, 10, 0);
+        tray.CornerRadius = new CornerRadius(15);
+        tray.VerticalAlignment = VerticalAlignment.Bottom;
+        tray.BorderThickness = new Thickness(1);
+        tray.BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255));
+        tray.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Opacity = 0.18 };
+        stage.Children.Add(tray);
+        var library = IconButton("\uE700", "Library · Ctrl+Shift+L", ToggleLibrary);
+        footer.Children.Add(library);
+        footer.Children.Add(IconButton("\uE70F", "New note · Ctrl+N", NewNote));
         var tools = new StackPanel { Orientation = Orientation.Horizontal };
         soundButton = IconButton("\uE74F", "Toggle mechanical key sounds", () => ChangePreferences(Session.Preferences with { KeySounds = !Session.Preferences.KeySounds }));
         lightButton = IconButton("\uEA80", "Toggle spotlight", () => ChangePreferences(Session.Preferences with { Spotlight = !Session.Preferences.Spotlight }));
-        settingsButton = IconButton("\uE713", "Writing preferences", OpenPreferences);
+        settingsButton = IconButton("\uE713", "Writing preferences · Ctrl+,", OpenPreferences);
         tools.Children.Add(soundButton); tools.Children.Add(lightButton); tools.Children.Add(settingsButton);
+        var menuButton = IconButton("\uE712", "Note actions", () => { });
+        menuButton.Click += (_, _) => {
+            var menu = NoteMenu();
+            menu.PlacementTarget = menuButton;
+            menu.Placement = PlacementMode.Top;
+            menuButton.ContextMenu = menu;
+            menu.IsOpen = true;
+        };
+        tools.Children.Add(menuButton);
         DockPanel.SetDock(tools, Dock.Right); footer.Children.Add(tools);
-        var counts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        words.FontFamily = new FontFamily("Consolas"); words.FontSize = 10;
-        status.FontFamily = new FontFamily("Consolas"); status.FontSize = 10; status.Margin = new Thickness(12, 0, 0, 0);
-        counts.Children.Add(words); counts.Children.Add(status); footer.Children.Add(counts); stage.Children.Add(footer);
-        leaveFocus = IconButton("\uE73F", "Leave focus mode · Escape", () => SetFocusMode(false));
-        leaveFocus.HorizontalAlignment = HorizontalAlignment.Right; leaveFocus.VerticalAlignment = VerticalAlignment.Top;
-        leaveFocus.Margin = new Thickness(0, 25, 28, 0); leaveFocus.Visibility = Visibility.Collapsed; stage.Children.Add(leaveFocus);
-
-        Page.TextEdited += text => { Session.Edit(text: text); MarkDirty(); };
+        var counts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
+        words.FontFamily = new FontFamily("Consolas"); words.FontSize = 12;
+        status.FontSize = 10;
+        counts.Children.Add(words); counts.Children.Add(status);
+        DockPanel.SetDock(counts, Dock.Right); footer.Children.Add(counts);
+        title.FontFamily = new FontFamily("Georgia"); title.FontSize = 15; title.BorderThickness = new Thickness(0);
+        title.Background = Brushes.Transparent; title.Padding = new Thickness(0); title.FocusVisualStyle = null;
+        title.VerticalAlignment = VerticalAlignment.Center; title.Margin = new Thickness(12, 0, 0, 0);
+        AutomationProperties.SetName(title, "Note title");
+        title.TextChanged += (_, _) => { if (!loading) { Session.Edit(title: title.Text); MarkDirty(); } };
+        title.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Page.Editor.Focus(); e.Handled = true; } };
+        footer.Children.Add(title);
+        stage.SizeChanged += (_, _) => { PositionTray(); counts.Visibility = stage.ActualWidth >= 560 ? Visibility.Visible : Visibility.Collapsed; };
+        stage.MouseMove += (_, e) => ShowTray(e.GetPosition(Page).Y >= Page.RailY);
+        stage.MouseLeave += (_, _) => ShowTray(false);
+        title.LostKeyboardFocus += (_, _) => ShowTray(tray.IsMouseOver);
+        preferencesPopup.Closed += (_, _) => ShowTray(tray.IsMouseOver);
+        Page.TextEdited += text => { Session.Edit(text: text); MarkDirty(); controlsPinned = false; ShowTray(false); };
         autosave.Tick += (_, _) => { autosave.Stop(); TrySave(false); RefreshLibrary(); };
         Deactivated += (_, _) => { if (!loading) TrySave(false); };
         Closing += OnClosing;
@@ -172,15 +184,15 @@ public sealed class MainWindow : Window
         title.IsReadOnly = Session.Selected is null || Session.Selected.DeletedAt is not null;
         Page.Configure(Session.Selected, Session.Preferences);
         loading = false;
-        RefreshCount(); status.Text = "·  Saved in this folder";
+        RefreshCount(); status.Text = "Saved in this folder"; ShowTray(false);
     }
     private void RefreshCount() => words.Text = $"{Session.Selected?.WordCount ?? 0} {(Session.Selected?.WordCount == 1 ? "word" : "words")}";
-    private void MarkDirty() { status.Text = "·  Saving…"; RefreshCount(); autosave.Stop(); autosave.Start(); }
+    private void MarkDirty() { status.Text = "Saving…"; RefreshCount(); autosave.Stop(); autosave.Start(); }
     private bool TrySave(bool showError)
     {
         autosave.Stop();
-        try { Session.Flush(); Session.SavePreferences(); status.Text = "·  Saved in this folder"; return true; }
-        catch (Exception error) { status.Text = "·  Could not save — Ctrl+S to retry"; if (showError) Report(error); return false; }
+        try { Session.Flush(); Session.SavePreferences(); status.Text = "Saved in this folder"; return true; }
+        catch (Exception error) { status.Text = "Save failed · Ctrl+S"; controlsPinned = true; ShowTray(false); if (showError) Report(error); return false; }
     }
     private void SelectNote(Guid id)
     {
@@ -208,13 +220,22 @@ public sealed class MainWindow : Window
         root.ColumnDefinitions[0].Width = new GridLength(libraryVisible ? 260 : 0);
         sidebar.Visibility = libraryVisible ? Visibility.Visible : Visibility.Collapsed;
     }
-    private void SetFocusMode(bool value)
+    public bool ControlsVisible => tray.Visibility == Visibility.Visible;
+    public void ToggleControls()
     {
-        focused = value;
-        header.Visibility = footer.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
-        leaveFocus.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-        if (value && libraryVisible) ToggleLibrary();
-        Page.Editor.Focus();
+        controlsPinned = !controlsPinned;
+        if (!controlsPinned) Page.Editor.Focus();
+        ShowTray(false);
+    }
+    private void ShowTray(bool hover)
+    {
+        tray.Visibility = hover || controlsPinned || title.IsKeyboardFocusWithin || preferencesPopup.IsOpen
+            || Session.Selected is null || Session.Selected.DeletedAt is not null
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void PositionTray()
+    {
+        tray.Margin = new Thickness(18, 0, 18, Math.Max(12, (Page.ActualHeight - Page.RailY - tray.Height) / 2));
     }
     private void ToggleFullscreen()
     {
@@ -225,12 +246,18 @@ public sealed class MainWindow : Window
     private void OnShortcut(object sender, KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
-        if (e.Key == Key.Escape && (focused || preferencesPopup.IsOpen || fullscreen)) {
-            preferencesPopup.IsOpen = false; SetFocusMode(false); if (fullscreen) ToggleFullscreen(); e.Handled = true; return;
+        if (e.Key == Key.Escape) {
+            if (preferencesPopup.IsOpen) preferencesPopup.IsOpen = false;
+            else if (controlsPinned || title.IsKeyboardFocusWithin) { controlsPinned = false; Page.Editor.Focus(); ShowTray(false); }
+            else if (libraryVisible) { ToggleLibrary(); Page.Editor.Focus(); }
+            else if (fullscreen) ToggleFullscreen();
+            else return;
+            e.Handled = true; return;
         }
         if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; return; }
         if (modifiers == ModifierKeys.Control) {
             switch (e.Key) {
+                case Key.OemComma: OpenPreferences(); break;
                 case Key.N: NewNote(); break;
                 case Key.O: Import(); break;
                 case Key.S: TrySave(true); break;
@@ -239,7 +266,7 @@ public sealed class MainWindow : Window
             }
             e.Handled = true;
         } else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) {
-            if (e.Key == Key.L) ToggleLibrary(); else if (e.Key == Key.E) Export(); else return;
+            if (e.Key == Key.T) ToggleControls(); else if (e.Key == Key.L) ToggleLibrary(); else if (e.Key == Key.E) Export(); else return;
             e.Handled = true;
         }
     }
@@ -287,11 +314,13 @@ public sealed class MainWindow : Window
     }
     private void ChangePreferences(Preferences preferences)
     {
-        Session.Preferences = preferences.Validated(); ApplyTheme(); Page.Configure(Session.Selected, Session.Preferences);
+        Session.Preferences = preferences.Validated(); ApplyTheme(); Page.Configure(Session.Selected, Session.Preferences); PositionTray();
         try { Session.SavePreferences(); } catch (Exception error) { Report(error); }
     }
     private void ApplyTheme()
     {
+        tray.Background = new SolidColorBrush(Session.Preferences.Theme == "midnight" ? Color.FromArgb(245, 48, 48, 54) :
+            Session.Preferences.Theme == "parchment" ? Color.FromArgb(245, 242, 230, 210) : Color.FromArgb(245, 225, 227, 235));
         Background = Theme.PaperBrush; Foreground = Theme.InkBrush();
         sidebar.Background = Theme.PaperBrush; sidebar.BorderBrush = Theme.InkBrush(0.1);
         search.Background = Theme.InkBrush(0.045); search.Foreground = Theme.InkBrush(); search.CaretBrush = Theme.InkBrush();
@@ -318,6 +347,7 @@ public sealed class MainWindow : Window
     private void OpenPreferences()
     {
         if (preferencesPopup.IsOpen) { preferencesPopup.IsOpen = false; return; }
+        ShowTray(true); UpdateLayout();
         var panel = new StackPanel { Margin = new Thickness(24) };
         panel.Children.Add(new TextBlock { Text = "Make yourself at home.", FontFamily = new FontFamily("Georgia"), FontSize = 19, Margin = new Thickness(0, 0, 0, 22) });
         panel.Children.Add(new TextBlock { Text = "P A P E R", FontSize = 9, Opacity = 0.5, Margin = new Thickness(0, 0, 0, 10) });

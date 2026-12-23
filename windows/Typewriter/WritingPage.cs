@@ -28,8 +28,11 @@ public sealed class WritingPage : Grid
     private double targetX;
     private Guid? noteId;
     public event Action<string>? TextEdited;
-    public double RailY => ActualHeight * 0.73;
-    private double LineTargetY => RailY - preferences.FontSize * 1.7 - 8;
+    private DeskGeometry Desk => new(ActualWidth, ActualHeight, preferences.FontSize);
+    public double RailY => Desk.Axis;
+    private double pinnedOffset;
+    private long struckAt = -1000;
+    private long lastFrame;
 
     public WritingPage()
     {
@@ -46,7 +49,7 @@ public sealed class WritingPage : Grid
         Editor.IsUndoEnabled = true; Editor.UndoLimit = 500;
         Editor.Template = EditorTemplate();
         AutomationProperties.SetName(Editor, "Note text");
-        Editor.TextChanged += (_, _) => { if (!changing) TextEdited?.Invoke(Editor.Text); QueuePin(); };
+        Editor.TextChanged += (_, _) => { if (!changing) { struckAt = Environment.TickCount64; TextEdited?.Invoke(Editor.Text); QueuePin(); } };
         Editor.SelectionChanged += (_, _) => { if (!changing) QueuePin(); };
         Editor.AddHandler(RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) => { e.Handled = true; QueuePin(); }));
         Editor.PreviewTextInput += (_, _) => { if (preferences.KeySounds) KeySound.Play(false, preferences.Volume); };
@@ -62,11 +65,22 @@ public sealed class WritingPage : Grid
         document.Children.Add(trailingPaper);
         viewport.Content = document;
         Children.Add(viewport);
+        viewport.ScrollChanged += (_, _) => {
+            var away = Math.Abs(viewport.VerticalOffset - pinnedOffset) > 2;
+            if (paper.Reading == away) return;
+            paper.Reading = away;
+            Editor.CaretBrush = away ? Editor.Foreground : Brushes.Transparent;
+            paper.InvalidateVisual();
+        };
         SizeChanged += (_, _) => { LayoutEditor(); QueuePin(); };
         MouseDown += (_, _) => Editor.Focus();
         motion.Tick += (_, _) => {
-            paper.CursorX += (targetX - paper.CursorX) * 0.27;
-            if (Math.Abs(targetX - paper.CursorX) < 0.3) { paper.CursorX = targetX; motion.Stop(); }
+            var now = Environment.TickCount64;
+            var age = now - struckAt;
+            paper.Strike = age < 80 ? 3.5 * Math.Sin(Math.PI * age / 80) : 0;
+            paper.CursorX += (targetX - paper.CursorX) * (1 - Math.Exp(-(now - lastFrame) / 27.0));
+            lastFrame = now;
+            if (Math.Abs(targetX - paper.CursorX) < 0.2 && paper.Strike == 0) { paper.CursorX = targetX; motion.Stop(); }
             paper.InvalidateVisual();
         };
         Unloaded += (_, _) => motion.Stop();
@@ -86,8 +100,9 @@ public sealed class WritingPage : Grid
         Editor.IsReadOnly = note is null || note.DeletedAt is not null;
         var theme = PaperTheme.For(settings.Theme);
         Editor.FontSize = settings.FontSize;
-        TextBlock.SetLineHeight(Editor, settings.FontSize * 1.7);
-        Editor.Foreground = theme.InkBrush(); Editor.CaretBrush = theme.InkBrush();
+        TextBlock.SetLineHeight(Editor, Desk.Leading);
+        Editor.Foreground = settings.Theme == "midnight" ? theme.InkBrush() : new SolidColorBrush(Color.FromArgb(230, 22, 20, 23));
+        Editor.CaretBrush = paper.Reading ? Editor.Foreground : Brushes.Transparent;
         Editor.SelectionBrush = theme.InkBrush(0.2);
         paper.Preferences = settings;
         paper.InvalidateVisual();
@@ -99,12 +114,12 @@ public sealed class WritingPage : Grid
     private void LayoutEditor()
     {
         if (ActualHeight <= 0 || ActualWidth <= 0) return;
-        viewport.Margin = new Thickness(0, 112, 0, Math.Max(0, ActualHeight - RailY + 10));
-        var margin = Math.Max(52, (ActualWidth - 680) / 2);
+        viewport.Margin = new Thickness(0, 0, 0, Math.Max(0, ActualHeight - RailY + 32 * Desk.Scale));
+        var margin = Desk.Margin;
         Editor.Padding = new Thickness(margin, 0, margin, 0);
-        Editor.MinHeight = preferences.FontSize * 1.7;
-        leadingPaper.Height = Math.Max(90, LineTargetY - 112);
-        trailingPaper.Height = ActualHeight;
+        Editor.MinHeight = Desk.Leading;
+        leadingPaper.Height = Math.Max(0, Desk.LineTop);
+        trailingPaper.Height = Math.Max(0, RailY - Desk.LineTop - 32 * Desk.Scale - Desk.Leading);
     }
     private void QueuePin()
     {
@@ -120,14 +135,15 @@ public sealed class WritingPage : Grid
             UpdateLayout();
             var rect = Editor.GetRectFromCharacterIndex(Editor.CaretIndex);
             if (rect.IsEmpty) return;
-            var offset = leadingPaper.Height + rect.Top - (LineTargetY - viewport.Margin.Top);
-            viewport.ScrollToVerticalOffset(Math.Max(0, offset));
+            pinnedOffset = Math.Clamp(rect.Top, 0, viewport.ScrollableHeight);
+            viewport.ScrollToVerticalOffset(pinnedOffset);
             UpdateLayout();
             rect = Editor.GetRectFromCharacterIndex(Editor.CaretIndex);
             if (rect.IsEmpty) return;
             targetX = Math.Clamp(rect.Left, 20, Math.Max(20, ActualWidth - 20));
-            if (!animate || paper.CursorX == 0) { paper.CursorX = targetX; paper.InvalidateVisual(); }
-            else motion.Start();
+            if (!animate || paper.CursorX == 0 || !SystemParameters.ClientAreaAnimation) {
+                motion.Stop(); paper.Strike = 0; paper.CursorX = targetX; paper.InvalidateVisual();
+            } else if (!motion.IsEnabled) { lastFrame = Environment.TickCount64; motion.Start(); }
         } finally { pinning = false; }
     }
     private static ControlTemplate EditorTemplate()
@@ -137,49 +153,5 @@ public sealed class WritingPage : Grid
         var content = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost");
         border.AppendChild(content);
         return new ControlTemplate(typeof(TextBox)) { VisualTree = border };
-    }
-}
-
-internal sealed class PaperDrawing : FrameworkElement
-{
-    public Preferences Preferences { get; set; } = new();
-    public double CursorX { get; set; }
-    protected override void OnRender(DrawingContext dc)
-    {
-        var theme = PaperTheme.For(Preferences.Theme);
-        var dark = Preferences.Theme == "midnight";
-        var bounds = new Rect(RenderSize);
-        var railY = ActualHeight * 0.73;
-        var x = CursorX == 0 ? ActualWidth / 2 : CursorX;
-        dc.DrawRectangle(theme.PaperBrush, null, bounds);
-        if (Preferences.Spotlight) {
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(dark ? 77 : 87), 14, 14, 14)), null, bounds);
-            var radius = Math.Clamp(ActualHeight * 0.31, 190, 240);
-            var light = new RadialGradientBrush {
-                MappingMode = BrushMappingMode.Absolute, Center = new Point(x, railY - 130),
-                GradientOrigin = new Point(x, railY - Preferences.FontSize * 1.7 - 22), RadiusX = radius * 0.86, RadiusY = radius,
-                GradientStops = new GradientStopCollection {
-                    new(Color.FromArgb((byte)(dark ? 92 : 235), 255, 245, 199), 0),
-                    new(Color.FromArgb((byte)(dark ? 71 : 199), 255, 242, 189), 0.24),
-                    new(Color.FromArgb((byte)(dark ? 33 : 82), 255, 240, 186), 0.56),
-                    new(Color.FromArgb((byte)(dark ? 6 : 15), 255, 240, 194), 0.84),
-                    new(Color.FromArgb(0, 255, 240, 194), 1)
-                }
-            };
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, railY + 2)));
-            dc.DrawRectangle(light, null, bounds); dc.Pop();
-        }
-        var fiber = new Pen(theme.InkBrush(0.012), 0.5);
-        for (double y = 0; y < ActualHeight; y += 3) dc.DrawLine(fiber, new Point(0, y), new Point(ActualWidth, y));
-        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(166, (byte)(dark ? 10 : 64), (byte)(dark ? 10 : 64), (byte)(dark ? 10 : 64))), null,
-            new Rect(0, railY, ActualWidth, 6));
-        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(71, 255, 255, 255)), null, new Rect(0, railY + 1, ActualWidth, 1));
-        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(26, 0, 0, 0)), null, new Rect(0, railY + 6, ActualWidth, 3));
-        dc.DrawRectangle(theme.InkBrush(0.65), null, new Rect(x - 0.7, railY - 12, 1.4, 13));
-        dc.DrawRectangle(theme.InkBrush(0.65), null, new Rect(x - 4, railY - 13, 8, 1.4));
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(32, 0, 0, 0)), null, new Rect(x - 24, railY - 1, 48, 18), 8, 8);
-        dc.DrawRoundedRectangle(new SolidColorBrush(dark ? Color.FromRgb(92, 92, 92) : Color.FromRgb(194, 194, 194)),
-            new Pen(new SolidColorBrush(Color.FromArgb(82, 255, 255, 255)), 0.7), new Rect(x - 23, railY - 3, 46, 16), 8, 8);
-        foreach (var shift in new[] { -9, -3, 3 }) dc.DrawEllipse(theme.InkBrush(0.6), null, new Point(x + shift, railY + 4.4), 0.9, 0.9);
     }
 }

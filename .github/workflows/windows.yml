@@ -32,8 +32,11 @@ jobs:
           name: Windows-validation
           path: dist/windows-validation
           if-no-files-found: ignore
+      - name: Extract the verified package for a single ZIP download
+        run: Expand-Archive dist/windows/Typewriter-Windows-x64.zip dist/windows/download
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: Typewriter-Windows-x64
-          path: dist/windows/Typewriter-Windows-x64.zip
+          path: dist/windows/download/
+          if-no-files-found: error
           compression-level: 0

@@ -22,14 +22,17 @@ Ctrl+S          Save now (also saves automatically as you type)
 Ctrl+Shift+E    Export note
 Ctrl+Shift+L    Show/hide library
 Ctrl+F          Search the library
+Ctrl+Shift+T    Show or hide writing controls
+Ctrl+,          Open writing preferences
 Ctrl+Z / Ctrl+Y Undo / redo
 F11            Toggle full screen
-Escape         Leave focus mode / close preferences / leave full screen
+Escape         Close controls, library, or full screen
 
-The top-right note menu contains import/export, Trash, Restore, and Open Notes
-Folder. The bottom-right controls offer key sounds, spotlight, and preferences.
+Move the pointer below the rail to show controls. Start typing to hide them.
+The three-dot menu includes import/export, Trash, Restore, and Open Notes Folder.
+This edition works offline and does not connect to Apple Notes.
 
-This first portable build is not code-signed. Windows may show a publisher or
+This portable build is unsigned. Windows may show a publisher or
 SmartScreen notice when it is downloaded. No installer or elevated access is used.
 
 Source: https://github.com/lrakoto/typewriter

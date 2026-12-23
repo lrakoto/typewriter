@@ -34,7 +34,7 @@ internal static class Program
             Expect(!rect.IsEmpty, "No native insertion rectangle");
             var point = editor.TranslatePoint(rect.TopLeft, window.Page);
             var gap = window.Page.RailY - point.Y;
-            Expect(gap >= 12 && gap <= session.Preferences.FontSize * 1.7 + 24, $"Caret is {gap:0.0}pt above rail at {point}; expected close to active line");
+            Expect(Math.Abs(gap - 57 * session.Preferences.FontSize / 17) < 6, $"Caret is {gap:0.0}pt above rail at {point}; expected close to active line");
         });
         Check("Native text is visibly rendered on the paper", () => {
             window.Page.PinCursor(false); Drain(window);
@@ -51,7 +51,21 @@ internal static class Program
                 }
             Expect(ink > 50, $"No readable text pixels found at the active line (found {ink})");
         });
+        Check("Starts on an unobstructed page", () => Expect(!window.ControlsVisible, "Controls visible on startup"));
+        Check("Projected light opens upward and follows the insertion point", () => {
+            window.Page.PinCursor(false); Drain(window);
+            var editor = window.Page.Editor;
+            var x = (int)editor.GetRectFromCharacterIndex(editor.CaretIndex).Left;
+            var bitmap = Render(window.Page);
+            var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+            bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+            int Red(int dx, int dy) => pixels[(((int)window.Page.RailY - dy) * bitmap.PixelWidth + x + dx) * 4 + 2];
+            Expect(Red(0, 31) < 110, "Missing guide at caret");
+            Expect(Red(30, 23) > 210 && Red(30, 23) - Red(182, 23) > 45 && Red(182, 160) > Red(182, 23) + 20, "Incorrect lamp falloff");
+        });
         Snapshot(window.Content as FrameworkElement, Path.Combine(artifacts, "windows-linen.png"));
+        window.ToggleControls(); Drain(window);
+        Check("Controls can be revealed", () => Expect(window.ControlsVisible, "Shortcut did not show controls"));
         window.ToggleLibrary(); Drain(window);
         Snapshot(window.Content as FrameworkElement, Path.Combine(artifacts, "windows-library.png"));
         window.ToggleLibrary(); window.NewNote();
@@ -59,6 +73,7 @@ internal static class Program
         var text = string.Join("\n", Enumerable.Range(1, 100).Select(index => $"Line {index}: A thought with enough room to wander, then return to the page."));
         window.Page.Editor.SelectedText = text;
         CheckCaret("Large paste and soft wrapping stay pinned");
+        Check("Writing hides the controls", () => Expect(!window.ControlsVisible, "Controls stayed visible"));
         window.Page.Editor.CaretIndex = window.Page.Editor.Text.Length;
         window.Page.Editor.SelectedText = "\nÉcrire encore. 🌧️\n";
         CheckCaret("Unicode and trailing newline stay pinned");

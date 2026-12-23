@@ -8,7 +8,7 @@
     <RootNamespace>Typewriter.Windows</RootNamespace>
     <ApplicationIcon>Assets/Typewriter.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <PublishTrimmed>false</PublishTrimmed>
