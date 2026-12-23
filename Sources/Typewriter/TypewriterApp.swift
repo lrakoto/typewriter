@@ -11,7 +11,13 @@ struct TypewriterApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 760, minHeight: 540)
-                .onAppear { delegate.model = model }
+                .onAppear {
+                    delegate.model = model
+                    model.sync.start(model)
+                }
+                .sheet(isPresented: $model.syncVisible) {
+                    SyncSettings(sync: model.sync).environmentObject(model)
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in model.flush() }
                 .alert("A note from Typewriter", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
                     Button("OK") { model.errorMessage = nil }
@@ -23,6 +29,7 @@ struct TypewriterApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { model.createNote() }.keyboardShortcut("n")
+                Button("Apple Notes Sync…") { model.syncVisible = true }
                 Button("Import Text…") { model.importNote() }.keyboardShortcut("o")
             }
             CommandGroup(replacing: .saveItem) {

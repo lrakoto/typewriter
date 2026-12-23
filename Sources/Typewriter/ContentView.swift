@@ -178,6 +178,9 @@ private struct Library: View {
                     }
                 }
             }
+            Button { model.syncVisible = true } label: {
+                Label("Apple Notes Sync…", systemImage: "arrow.triangle.2.circlepath")
+            }.buttonStyle(.borderless)
             HStack {
                 Button("Import…") { model.importNote() }
                 Spacer()
@@ -193,6 +196,10 @@ private struct Library: View {
                 Text(note.title.isEmpty ? "Untitled" : note.title)
                     .font(.system(size: 15, weight: .medium, design: .serif)).lineLimit(1)
                 Text(note.preview).lineLimit(2).font(.system(size: 12)).foregroundStyle(.secondary)
+                if let link = note.appleLink {
+                    Label(link.readOnly ? "Apple Notes · text copy" : "Apple Notes", systemImage: link.readOnly ? "doc" : "arrow.triangle.2.circlepath")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Text(note.updatedAt, format: .dateTime.month(.abbreviated).day().year())
                     .font(.caption).foregroundStyle(.tertiary)
             }

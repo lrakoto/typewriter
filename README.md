@@ -21,7 +21,17 @@ You can also open `Package.swift` in Xcode or use `swift run Typewriter` during 
 
 ## Your writing on macOS
 
-Notes save automatically on this Mac in `~/Library/Application Support/Typewriter/Notes`, one atomic JSON file per note. The app never uploads your writing. Export plain text or Markdown through the File menu. Deleted notes stay in Trash and can be restored. Source-code pushes to GitHub do not include your notes.
+Notes save automatically on this Mac in `~/Library/Application Support/Typewriter/Notes`, one atomic JSON file per note. Apple Notes sync is optional and off by default. When enabled, Apple Notes can sync your writing through its configured accounts. Export plain text or Markdown through the File menu. Deleted notes stay in Trash and can be restored. Source-code pushes to GitHub do not include your notes.
+
+## Apple Notes sync on macOS
+
+Use the packaged app and open **File → Apple Notes Sync… → Enable Sync**. Allow the macOS Automation request for Notes. Use **Sync Now** to force a full comparison or **Pause Sync** to stop. The status sheet shows counts for the most recent pass. A rebuild with a new ad-hoc signature may prompt again.
+
+- Typewriter checks all notes exposed by Apple Notes on launch and once a minute while open. It skips password-protected notes. It copies titles, plain text and dates into a flat library. Folders, attachments and rich formatting stay in Notes.
+- Each local copy carries the source ID and revision fingerprints. Private, simple text notes can be edited on either side. New nonempty pages created with sync enabled go to the default Notes folder. Older local-only pages are never published automatically.
+- Two conflicting edits produce a separate local copy. Shared or complex notes are imported as text copies. Local edits to these are kept separately. Deletions never propagate. Disabling sync or locking a source later does not remove a previously imported copy from the Mac.
+- Typewriter cannot make an atomic transaction across both apps. It rechecks a source before updating it. A failed or ambiguous create is not automatically repeated. Check Apple Notes before copying a pending note manually.
+- Only the installed Mac app uses this integration. The Windows portable build and isolated test libraries do not access Notes.
 
 ## Development
 
@@ -44,7 +54,7 @@ Move the pointer below the rail or press **⇧⌘T** to show the controls. They 
 
 ## Validation
 
-`./scripts/test.sh` runs five storage checks without requiring Xcode's test frameworks. `./scripts/test-layout.sh` checks AppKit layout, scrolling, Unicode, text visibility, and the position and shape of the beam. To export sample renders, set `TYPEWRITER_PREVIEWS` to an existing directory when running the layout script. Layout checks require a logged-in macOS desktop session. GitHub Actions checks storage and builds the app on macOS.
+`./scripts/test.sh` runs storage and sync checks without requiring Xcode's test frameworks. `./scripts/test-layout.sh` checks AppKit layout, scrolling, Unicode, text visibility, and the position and shape of the beam. To export sample renders, set `TYPEWRITER_PREVIEWS` to an existing directory when running the layout script. Layout checks require a logged-in macOS desktop session. GitHub Actions checks storage and builds the app on macOS.
 
 The local app was also checked interactively for note creation, titles, undo/redo, search, themes, focus mode, text import/export, Trash restoration, and persistence across relaunches. Test notes use a temporary directory via `TYPEWRITER_DATA_DIR`; normal launches use the private Application Support directory.
 

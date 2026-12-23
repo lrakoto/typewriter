@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
             UserDefaults.standard.set(selectedID?.uuidString, forKey: "selectedNote")
         }
     }
+    let sync = NotesSync()
+    @Published var syncVisible = false
     @Published var libraryVisible = false
     @Published var controlsVisible = false
     @Published var settingsVisible = false
@@ -54,7 +56,8 @@ final class AppModel: ObservableObject {
 
     func createNote(text: String = "", title: String = "Untitled") {
         flush()
-        let note = Note(title: title, text: text)
+        var note = Note(title: title, text: text)
+        if sync.enabled { note.publishState = .pending }
         do {
             try repository.save(note)
             notes.insert(note, at: 0)
@@ -136,6 +139,14 @@ final class AppModel: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try note.text.write(to: url, atomically: true, encoding: .utf8) }
         catch { report(error) }
+    }
+
+    func isSaving(_ id: UUID) -> Bool { dirtyIDs.contains(id) }
+
+    func applySync(_ note: Note) throws {
+        try repository.save(note)
+        if let i = notes.firstIndex(where: { $0.id == note.id }) { notes[i] = note }
+        else { notes.append(note) }
     }
 
     func revealNotes() { flush(); NSWorkspace.shared.open(repository.directory) }

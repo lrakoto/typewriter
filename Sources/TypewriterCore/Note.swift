@@ -7,6 +7,9 @@ public struct Note: Codable, Identifiable, Equatable {
     public var createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
+    // Stored atomically with the local text. Older, local-only notes have no link.
+    public var appleLink: AppleLink?
+    public var publishState: Publication?
 
     public init(id: UUID = UUID(), title: String = "Untitled", text: String = "", now: Date = Date()) {
         self.id = id

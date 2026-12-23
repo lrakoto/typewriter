@@ -12,7 +12,46 @@ func withRepository(_ body: (NoteRepository) throws -> Void) throws {
     defer { try? FileManager.default.removeItem(at: directory) }
     try body(NoteRepository(directory: directory))
 }
+func applePage(_ text: String = "First line", html: String = "<div>First line</div>", shared: Bool = false, attachments: Bool = false) -> ApplePage {
+    ApplePage(id: "test-id", name: "Title", plaintext: "Title\n" + text,
+              created: Date(timeIntervalSince1970: 100), modified: Date(timeIntervalSince1970: 200),
+              html: "<div><b>Title</b></div>" + html, shared: shared, attachments: attachments)
+}
 let checks: [(String, () throws -> Void)] = [
+    ("Apple Notes copies retain dates, text and links across restarts", {
+        try withRepository { repo in
+            let page = applePage("Héllo 🌍\r\n\r\nWorld")
+            let copy = page.imported()
+            try expect(copy.text == "Héllo 🌍\n\nWorld", "Formatting changed")
+            try expect(copy.createdAt == page.created && copy.updatedAt == page.modified, "Dates lost")
+            try repo.save(copy)
+            let reloaded = try repo.load()[0]
+            try expect(copy == reloaded && reloaded.action(for: page) == .keep, "Import repeated")
+        }
+    }),
+    ("Plain edits sync in either direction and concurrent edits fork", {
+        let page = applePage()
+        var note = page.imported()
+        try expect(note.action(for: applePage("New")) == .pull, "Remote edit ignored")
+        note.text = "One & <two>\n\nthree"
+        try expect(note.action(for: page) == .push, "Local edit ignored")
+        try expect(note.appleHTML(heading: true) == "<div><b>Title</b></div><div>One &amp; &lt;two&gt;</div><div><br></div><div>three</div>", "Unsafe HTML")
+        try expect(note.action(for: applePage("Changed")) == .preserveBoth, "Concurrent edits lost")
+        note.deletedAt = Date()
+        try expect(note.action(for: page) == .keep, "Trash changed the original")
+    }),
+    ("Shared notes, rich text and attachments are never overwritten", {
+        for page in [applePage(shared: true), applePage(attachments: true), applePage(html: "<div><a href='a'>A</a></div>"), applePage(html: "<table></table>")] {
+            var note = page.imported()
+            note.text += " Add"
+            try expect(note.action(for: page) == .preserveBoth, "Unsafe write proposed")
+        }
+    }),
+    ("An unlinked note never overwrites an Apple note by matching title", {
+        let page = applePage()
+        let local = Note(title: page.name, text: "Unrelated")
+        try expect(local.action(for: page) == .keep, "Matched by title")
+    }),
     ("Unicode and recoverable trash survive relaunch", {
         try withRepository { repository in
             var note = Note(title: "À demain", text: "Rain.\nDemain, écrire encore. 🌧️")

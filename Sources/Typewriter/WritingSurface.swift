@@ -91,7 +91,7 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
     deinit { motionTimer?.invalidate() }
 
     func configure(id: UUID, text: String, size: Double, theme: PaperTheme, spotlight: Bool, sounds: Bool, volume: Double, editable: Bool) {
-        let switched = noteID != id
+        let switched = noteID != id || (editor.string != text && !editor.hasMarkedText())
         let styleChanged = fontSize != size || self.theme != theme || self.spotlight != spotlight
         self.theme = theme
         self.spotlight = spotlight
