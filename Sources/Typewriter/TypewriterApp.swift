@@ -29,7 +29,14 @@ struct TypewriterApp: App {
                 Button("Save Now") { model.flush() }.keyboardShortcut("s")
                 Button("Export Note…") { model.exportNote() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(model.selectedNote == nil)
             }
+            CommandGroup(replacing: .appSettings) {
+                Button("Writing Settings…") { model.settingsVisible = true }
+                    .keyboardShortcut(",").disabled(model.selectedNote == nil)
+            }
             CommandGroup(after: .sidebar) {
+                Button(model.controlsVisible ? "Hide Writing Controls" : "Show Writing Controls") {
+                    model.controlsVisible.toggle()
+                }.keyboardShortcut("t", modifiers: [.command, .shift])
                 Button(model.libraryVisible ? "Hide Library" : "Show Library") { model.libraryVisible.toggle() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
                 Button("Enter Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }

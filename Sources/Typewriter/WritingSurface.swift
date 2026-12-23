@@ -48,11 +48,11 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
     private var lastTick: TimeInterval = 0
     private var pinnedOrigin: CGFloat = 0
     private var reading = false
-    var onWrite: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        scrollView.contentView = PaperClipView()
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
@@ -162,7 +162,6 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         guard !updating else { return }
-        onWrite?()
         onChange?(editor.string)
         struckAt = ProcessInfo.processInfo.systemUptime
         pinCursor(animated: true)
@@ -174,7 +173,7 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
     }
 
     private func pinCursor(animated: Bool) {
-        guard !pinning else { return }
+        guard !pinning, !updating else { return }
         pinning = true
         defer { pinning = false }
         guard bounds.width > 0, let manager = editor.layoutManager, let container = editor.textContainer else { return }
@@ -195,7 +194,11 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
             rect = NSRect(x: x, y: line.minY, width: 2, height: line.height)
         } else { rect = .zero }
         let y = editor.textContainerOrigin.y + rect.minY
-        let desiredScroll = max(0, y - (geometry.lineTop))
+        let desiredScroll = max(0, y - geometry.lineTop)
+        let lastLine = manager.numberOfGlyphs > 0 && manager.extraLineFragmentRect.isEmpty
+            ? manager.lineFragmentRect(forGlyphAt: max(0, manager.numberOfGlyphs - 1), effectiveRange: nil)
+            : manager.extraLineFragmentRect
+        (scrollView.contentView as? PaperClipView)?.lastLine = max(lastLine.minY, desiredScroll)
         let contentHeight = max(bounds.height * 2, editor.textContainerOrigin.y * 2 + manager.usedRect(for: container).height + bounds.height)
         if abs(editor.frame.height - contentHeight) > 1 { editor.setFrameSize(NSSize(width: bounds.width, height: contentHeight)) }
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: desiredScroll))
@@ -252,6 +255,22 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         desk.draw(context, geometry: geometry, x: cursorX == 0 ? geometry.margin : cursorX,
                   theme: theme, illuminated: spotlight && !reading, strike: strike)
+    }
+}
+
+// NSTextView has deep insets to pin even a single line. Stop manual
+// scrolling at the last real line instead of exposing that empty space.
+private final class PaperClipView: NSClipView {
+    var lastLine: CGFloat = 0
+    override func scroll(to newOrigin: NSPoint) {
+        // Direct scroll requests bypass AppKit's wheel-event constraint.
+        super.scroll(to: NSPoint(x: newOrigin.x, y: min(newOrigin.y, ceil(lastLine))))
+    }
+
+    override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
+        var constrained = super.constrainBoundsRect(proposed)
+        constrained.origin.y = min(constrained.origin.y, ceil(lastLine))
+        return constrained
     }
 }
 

@@ -112,11 +112,11 @@ final class Desk {
         c.translateBy(x: x, y: axis)
         c.scaleBy(x: g.scale, y: g.scale)
         let rail = CGRect(x: -x/g.scale, y: -6, width: bounds.width/g.scale, height: 12)
-        c.saveGState()
-        c.setShadow(offset: CGSize(width: 0, height: 3), blur: 7, color: color(0x100e19, 0.42).cgColor)
-        c.setFillColor(color(0x26242a).cgColor)
-        c.fill(rail)
-        c.restoreGState()
+        // Draw the rail's cast shadow in page coordinates. Window and
+        // offscreen bitmap contexts use opposite device-space Y axes.
+        let shadow = color(0x100e19)
+        c.drawLinearGradient(gradient([shadow.withAlphaComponent(0.30), shadow.withAlphaComponent(0.11), shadow.withAlphaComponent(0)], [0,0.34,1]),
+                             start: CGPoint(x: 0, y: rail.maxY), end: CGPoint(x: 0, y: rail.maxY + 9), options: [])
         ramp(c, rail, [0x27262d,0x52515a,0x797983,0x47474e,0x2b2b32,0x1d1c22,0x37363c],
              [0,0.13,0.20,0.30,0.59,0.91,1])
         c.setFillColor(color(0xffffff, 0.20).cgColor)
@@ -135,12 +135,13 @@ final class Desk {
 
         let rect = CGRect(x: -40, y: -14, width: 80, height: 28)
         let body = CGPath(roundedRect: rect, cornerWidth: 14, cornerHeight: 14, transform: nil)
-        c.saveGState()
-        c.setShadow(offset: CGSize(width: 0, height: 2.5), blur: 4, color: color(0x070711, 0.58).cgColor)
-        c.setFillColor(color(0x77777e).cgColor)
-        c.addPath(body)
-        c.fillPath()
-        c.restoreGState()
+        for radius in 0...5 {
+            let spread = CGFloat(radius) * 0.75
+            let footprint = rect.offsetBy(dx: 0, dy: 2.3).insetBy(dx: -spread, dy: -spread)
+            c.addPath(CGPath(roundedRect: footprint, cornerWidth: 14 + spread, cornerHeight: 14 + spread, transform: nil))
+            c.setFillColor(color(0x070711, 0.12 - CGFloat(radius) * 0.02).cgColor)
+            c.fillPath()
+        }
         c.saveGState()
         c.addPath(body)
         c.clip()

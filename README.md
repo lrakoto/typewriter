@@ -1,6 +1,6 @@
 # Typewriter
 
-A quiet, local writing app for macOS and Windows 11, inspired by a typewriter: warm paper, a moving pool of light, a carriage that follows the cursor, and optional mechanical key sounds.
+A local writing app for macOS and Windows 11. The redesigned Mac editor opens on a bare sheet, with a small metal carriage and a warm beam that follows the insertion point. Windows retains the original portable interface.
 
 Native Mac app built with SwiftUI/AppKit, plus a standalone Windows WPF port. No accounts or server. The Mac app requires macOS 14 or later.
 
@@ -30,19 +30,21 @@ Notes save automatically on this Mac in `~/Library/Application Support/Typewrite
 ./scripts/build.sh
 ```
 
-## Writing
+## Writing on macOS
+
+Move the pointer below the rail or press **⇧⌘T** to show the controls. They disappear when you resume typing. The T-shaped guide marks where your next character will land.
 
 - **⌘N** starts a new note; click the title to rename it.
 - **⇧⌘L** opens the library. Search covers titles and note text.
 - **⌘O** imports UTF-8 `.txt` or `.md` files. **⇧⌘E** exports the current note.
-- The expand button hides the controls for focus mode; **Escape** brings them back. **⌃⌘F** toggles full screen.
+- **⌃⌘F** toggles full screen. **⌘,** opens writing settings.
 - The bottom controls toggle key sounds and the spotlight. Writing preferences offer Linen, Parchment, and Midnight paper, type size, and sound volume.
 - Move notes to Trash through the Note menu or a library item's context menu. Open Trash, select a note, and choose Restore to recover it.
-- Normal Mac selection, copy/paste, and undo/redo are supported. The active line stays above the rail as you write; scroll to read earlier text.
+- Normal Mac selection, copy/paste, and undo/redo are supported. The active line stays above the rail. Scroll to read earlier text with even lighting. Typing brings the lamp back.
 
 ## Validation
 
-`./scripts/test.sh` runs five storage checks without requiring Xcode's test frameworks. `./scripts/test-layout.sh` exercises the actual AppKit editor: empty pages, large pastes, wrapping, Unicode, type size, small windows, and editing earlier lines. Layout checks require a logged-in macOS desktop session. GitHub Actions checks storage and builds the app on macOS.
+`./scripts/test.sh` runs five storage checks without requiring Xcode's test frameworks. `./scripts/test-layout.sh` checks AppKit layout, scrolling, Unicode, text visibility, and the position and shape of the beam. To export sample renders, set `TYPEWRITER_PREVIEWS` to an existing directory when running the layout script. Layout checks require a logged-in macOS desktop session. GitHub Actions checks storage and builds the app on macOS.
 
 The local app was also checked interactively for note creation, titles, undo/redo, search, themes, focus mode, text import/export, Trash restoration, and persistence across relaunches. Test notes use a temporary directory via `TYPEWRITER_DATA_DIR`; normal launches use the private Application Support directory.
 

@@ -77,6 +77,12 @@ struct LayoutChecks {
         let longText = (1...100).map { "Line \($0): A thought with enough room to wander, then return to the page." }.joined(separator: "\n")
         page.editor.insertText(longText, replacementRange: page.editor.selectedRange())
         check("Large paste and soft wrapping", size: 17)
+        let clip = page.scrollView.contentView
+        let end = clip.bounds.minY
+        clip.scroll(to: NSPoint(x: 0, y: end + 900))
+        verify("Scrolling stops at the last real line", abs(clip.bounds.minY - end) <= 1)
+        clip.scroll(to: NSPoint(x: 0, y: end - 300))
+        verify("Earlier lines can be read by scrolling", clip.bounds.minY < end - 250)
         page.editor.insertText("\nÉcrire encore. 🌧️\n", replacementRange: page.editor.selectedRange())
         check("Newline after Unicode", size: 17)
         page.editor.insertText("Still on the line.", replacementRange: page.editor.selectedRange())

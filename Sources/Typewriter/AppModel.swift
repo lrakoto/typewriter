@@ -13,6 +13,8 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var libraryVisible = false
+    @Published var controlsVisible = false
+    @Published var settingsVisible = false
     @Published var search = ""
     @Published var showingTrash = false
     @Published var saveStatus = "Saved on this Mac"
