@@ -1,14 +1,14 @@
 # Typewriter
 
-A local writing app for macOS and Windows 11. The redesigned Mac editor opens on a bare sheet, with a small metal carriage and a warm beam that follows the insertion point. Windows retains the original portable interface.
+A local writing app for macOS and Windows 11. Both editors open on a bare sheet with a small metal carriage and a warm beam that follows the insertion point.
 
 Native Mac app built with SwiftUI/AppKit, plus a standalone Windows WPF port. No accounts or server. The Mac app requires macOS 14 or later.
 
 ## Windows 11 — portable
 
-Extract `Typewriter-Windows-x64.zip` into a writable folder and double-click `Typewriter.exe`. No installer or separate runtime download is required. Notes and preferences live in `TypewriterData` beside the executable, so moving both together moves your library. The Windows build is available as a downloadable artifact from the **Windows portable build** GitHub Actions workflow.
+Extract `Typewriter-Windows-x64.zip` into a writable folder and double-click `Typewriter.exe`. No installer or separate runtime download is required. Notes and preferences live in `TypewriterData` beside the executable, so moving both together moves your library. Move below the rail or press **Ctrl+Shift+T** for controls. **F11** toggles full screen. The Windows build is available as a downloadable artifact from the **Windows portable build** GitHub Actions workflow. It works offline, independently of the Mac library and Apple Notes.
 
-See [Windows instructions and checks](windows/README.md). The first portable build is unsigned; Windows may show a publisher notice.
+See [Windows instructions and checks](windows/README.md). The portable build is unsigned. Windows may show a publisher notice.
 
 ## Run on macOS
 

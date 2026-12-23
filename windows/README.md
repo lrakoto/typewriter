@@ -1,10 +1,12 @@
 # Typewriter for Windows 11
 
-A native WPF port of the Mac app, packaged as a self-contained portable executable. It has the same close spotlight, moving carriage, monospaced writing surface, paper themes, local library, recoverable Trash, import/export, and optional synthesized key sounds.
+A native WPF port of the Mac app, packaged as a self-contained portable executable. It has the redesigned projected lamp, moving carriage, monospaced writing surface, paper themes, local library, recoverable Trash, import/export, and optional synthesized key sounds. This edition has its own library and does not use Apple Notes.
 
 ## Use the portable build
 
 Download `Typewriter-Windows-x64.zip` from the **Windows portable build** workflow's artifacts, extract it into a writable folder, and double-click `Typewriter.exe`. There is no installation, administrator prompt, separate .NET download, browser, or account requirement.
+
+Move the mouse below the carriage rail or press **Ctrl+Shift+T** to reveal the writing controls. Start typing to hide them. **Ctrl+Shift+L** opens the library, **Ctrl+,** opens preferences, and **F11** toggles full screen.
 
 The application creates `TypewriterData` beside the executable, using `AppContext.BaseDirectory` rather than the shortcut's working directory. Close the app and move the executable and this folder together to move your library, including settings and Trash. To update, replace only `Typewriter.exe`. To back up, copy `TypewriterData` while the app is closed.
 
@@ -22,7 +24,7 @@ Any writable folder/
 
 Each note is written atomically and flushed to disk. Notes use the same field names and ISO-8601 date format as the Mac library. Files and previous versions are preserved on load errors. A protected/read-only folder produces an error instead of silently putting the library somewhere else. The bundled runtime may extract its native components to Windows' temporary cache at first launch; writing and settings remain beside the executable.
 
-The x64 build targets standard 64-bit Windows 11 PCs. The first build is not code-signed, so Windows may display a publisher or SmartScreen notice when it is downloaded. Run the extracted application from a writable folder; running it from inside an archive preview will not keep your library with the downloaded ZIP.
+The x64 build targets standard 64-bit Windows 11 PCs. The portable executable is unsigned, so Windows may display a publisher or SmartScreen notice when it is downloaded. Run the extracted application from a writable folder; running it from inside an archive preview will not keep your library with the downloaded ZIP.
 
 See [PORTABLE-README.txt](PORTABLE-README.txt) for shortcuts and moving/updating instructions.
 
@@ -44,5 +46,5 @@ The application can be cross-compiled on macOS with `dotnet build windows/Typewr
 ## Checks
 
 - Ten portable storage checks cover Unicode, autosave on switching notes, Trash recovery, moving the folder, independence from working directory, concurrent instances, corruption, atomic backups, Mac date compatibility, and preference validation.
-- Ten native editor checks cover visible text rendering, empty/long notes, soft wrapping, Unicode line breaks, undo/redo, type-size changes, narrow windows, editing earlier lines, and separation of undo history between notes. The Windows job also renders native previews for visual inspection.
+- Fourteen native editor checks cover beam projection, control visibility, text rendering, empty/long notes, soft wrapping, Unicode line breaks, undo/redo, type-size changes, narrow windows, editing earlier lines, and separation of undo history between notes. The Windows job also renders native previews for visual inspection.
 - The actual self-contained EXE is copied into a fresh folder and launched with an unrelated working directory. The test creates a note and preferences, moves the entire folder to a path with spaces and Unicode characters, and relaunches the same EXE to verify the saved library and native editor. Test files never enter the downloadable package.
