@@ -30,7 +30,7 @@ internal static class Program
         void CheckCaret(string name) => Check(name, () => {
             Drain(window); window.Page.PinCursor(false); Drain(window);
             var editor = window.Page.Editor;
-            var rect = editor.GetRectFromCharacterIndex(editor.CaretIndex);
+            var rect = editor.GetRectFromCharacterIndex(editor.SelectionStart + editor.SelectionLength);
             Expect(!rect.IsEmpty, "No native insertion rectangle");
             var point = editor.TranslatePoint(rect.TopLeft, window.Page);
             var gap = window.Page.RailY - point.Y;
@@ -74,6 +74,20 @@ internal static class Program
         window.Page.Editor.SelectedText = text;
         CheckCaret("Large paste and soft wrapping stay pinned");
         Check("Writing hides the controls", () => Expect(!window.ControlsVisible, "Controls stayed visible"));
+        window.Page.Editor.SelectAll();
+        CheckCaret("Select All keeps the final line at the rail");
+        var middle = window.Page.Editor.Text.IndexOf("Line 55:", StringComparison.Ordinal);
+        window.Page.Editor.Select(middle, 0);
+        CheckCaret("A caret in the middle of a long note stays at its clicked line");
+        window.Page.Editor.Select(middle - 120, 142);
+        CheckCaret("A highlight follows its last line");
+        Check("Guide sits at the last column of a highlight", () => {
+            var rect = window.Page.Editor.GetRectFromCharacterIndex(middle + 22);
+            var image = Render(window.Page);
+            var pixel = new byte[4];
+            image.CopyPixels(new Int32Rect((int)rect.Left, (int)window.Page.RailY - 31, 1, 1), pixel, 4, 0);
+            Expect(pixel[2] < 110, "Missing guide under the selection endpoint");
+        });
         window.Page.Editor.CaretIndex = window.Page.Editor.Text.Length;
         window.Page.Editor.SelectedText = "\nÉcrire encore. 🌧️\n";
         CheckCaret("Unicode and trailing newline stay pinned");

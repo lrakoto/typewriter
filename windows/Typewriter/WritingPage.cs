@@ -25,6 +25,7 @@ public sealed class WritingPage : Grid
     private bool changing;
     private bool pinQueued;
     private bool pinning;
+    private bool selecting;
     private double targetX;
     private Guid? noteId;
     public event Action<string>? TextEdited;
@@ -51,6 +52,11 @@ public sealed class WritingPage : Grid
         AutomationProperties.SetName(Editor, "Note text");
         Editor.TextChanged += (_, _) => { if (!changing) { struckAt = Environment.TickCount64; TextEdited?.Invoke(Editor.Text); QueuePin(); } };
         Editor.SelectionChanged += (_, _) => { if (!changing) QueuePin(); };
+        // Moving the paper during native mouse tracking changes which
+        // character is under a stationary pointer. Wait for the final range.
+        Editor.PreviewMouseLeftButtonDown += (_, _) => selecting = true;
+        Editor.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => FinishSelection()), true);
+        Editor.LostMouseCapture += (_, _) => FinishSelection();
         Editor.AddHandler(RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) => { e.Handled = true; QueuePin(); }));
         Editor.PreviewTextInput += (_, _) => { if (preferences.KeySounds) KeySound.Play(false, preferences.Volume); };
         Editor.PreviewKeyDown += (_, e) => {
@@ -83,7 +89,7 @@ public sealed class WritingPage : Grid
             if (Math.Abs(targetX - paper.CursorX) < 0.2 && paper.Strike == 0) { paper.CursorX = targetX; motion.Stop(); }
             paper.InvalidateVisual();
         };
-        Unloaded += (_, _) => motion.Stop();
+        Unloaded += (_, _) => { selecting = false; motion.Stop(); };
     }
 
     public void Configure(Note? note, Preferences settings)
@@ -121,24 +127,30 @@ public sealed class WritingPage : Grid
         leadingPaper.Height = Math.Max(0, Desk.LineTop);
         trailingPaper.Height = Math.Max(0, RailY - Desk.LineTop - 32 * Desk.Scale - Desk.Leading);
     }
+    private void FinishSelection()
+    {
+        selecting = false;
+        QueuePin();
+    }
     private void QueuePin()
     {
-        if (pinQueued || changing) return;
+        if (pinQueued || changing || selecting) return;
         pinQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => { pinQueued = false; PinCursor(); }));
     }
     public void PinCursor(bool animate = true)
     {
-        if (pinning || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (pinning || selecting || ActualWidth <= 0 || ActualHeight <= 0) return;
         pinning = true;
         try {
             UpdateLayout();
-            var rect = Editor.GetRectFromCharacterIndex(Editor.CaretIndex);
+            var end = Editor.SelectionStart + Editor.SelectionLength;
+            var rect = Editor.GetRectFromCharacterIndex(end);
             if (rect.IsEmpty) return;
             pinnedOffset = Math.Clamp(rect.Top, 0, viewport.ScrollableHeight);
             viewport.ScrollToVerticalOffset(pinnedOffset);
             UpdateLayout();
-            rect = Editor.GetRectFromCharacterIndex(Editor.CaretIndex);
+            rect = Editor.GetRectFromCharacterIndex(end);
             if (rect.IsEmpty) return;
             targetX = Math.Clamp(rect.Left, 20, Math.Max(20, ActualWidth - 20));
             if (!animate || paper.CursorX == 0 || !SystemParameters.ClientAreaAnimation) {
