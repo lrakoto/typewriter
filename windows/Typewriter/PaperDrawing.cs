@@ -19,7 +19,7 @@ internal sealed class PaperDrawing : FrameworkElement
     public Preferences Preferences { get; set; } = new();
     public double CursorX { get; set; }
     public double Strike { get; set; }
-    public bool Reading { get; set; }
+    public Point? Pointer { get; set; }
     private static readonly Lazy<BitmapSource> Lamp = new(ProjectLamp);
 
     private static Color Rgb(int rgb, double opacity = 1) =>
@@ -69,28 +69,39 @@ internal sealed class PaperDrawing : FrameworkElement
         var dark = Preferences.Theme == "midnight";
         var parchment = Preferences.Theme == "parchment";
         var x = CursorX == 0 ? g.Margin : CursorX;
-        if (Preferences.Spotlight && !Reading) {
-            int[] colors = dark ? [0x333843, 0x24252b, 0x151518] :
-                parchment ? [0xb7a28a, 0x9b8d79, 0x817062] : [0x878c9b, 0x7e808a, 0x656469];
-            dc.DrawRectangle(Ramp(colors, horizontal: true), null, bounds);
-            var reflection = parchment ? 0xffecd0 : 0xe0ebff;
-            var center = new Point(g.Width * 0.13, g.Axis * 0.34);
-            var wash = new RadialGradientBrush(Rgb(reflection, dark ? 0.09 : 0.7), Rgb(reflection, 0)) {
-                MappingMode = BrushMappingMode.Absolute, Center = center, GradientOrigin = center,
-                RadiusX = g.Width * 0.80, RadiusY = g.Axis * 0.86
+        int[] colors = dark ? [0x333843, 0x24252b, 0x151518] :
+            parchment ? [0xb7a28a, 0x9b8d79, 0x817062] : [0x878c9b, 0x7e808a, 0x656469];
+        dc.DrawRectangle(Ramp(colors, horizontal: true), null, bounds);
+        var reflection = parchment ? 0xffecd0 : 0xe0ebff;
+        var center = new Point(g.Width * 0.13, g.Axis * 0.34);
+        var wash = new RadialGradientBrush(Rgb(reflection, dark ? 0.09 : 0.7), Rgb(reflection, 0)) {
+            MappingMode = BrushMappingMode.Absolute, Center = center, GradientOrigin = center,
+            RadiusX = g.Width * 0.80, RadiusY = g.Axis * 0.86
+        };
+        dc.DrawRectangle(wash, null, bounds);
+        var shade = new LinearGradientBrush(Rgb(0x241f26, 0.47), Rgb(0x241f26, 0), 90);
+        shade.GradientStops.Add(new GradientStop(Rgb(0x241f26, 0.02), 0.48));
+        dc.DrawRectangle(shade, null, new Rect(0, 0, g.Width, g.Axis));
+        int apron = parchment ? 0xffddb3 : 0xcddaff;
+        dc.DrawRectangle(new LinearGradientBrush(Rgb(apron, 0), Rgb(apron, dark ? 0.07 : 0.23), 90),
+            null, new Rect(0, g.Axis, g.Width, g.Height - g.Axis));
+        dc.PushOpacity(dark ? 0.28 : 0.95);
+        dc.DrawImage(Lamp.Value, new Rect(x - 800*g.Scale, g.Axis - 813*g.Scale, 1600*g.Scale, 800*g.Scale));
+        dc.Pop();
+        if (Preferences.Flashlight && Pointer is Point position && position.Y < g.Axis) {
+            // A second, soft-edged reading light. Paint below the text and
+            // above the main beam so it never obscures the type or guide.
+            var radius = 135 * g.Scale;
+            var light = new RadialGradientBrush {
+                GradientStops = new GradientStopCollection {
+                    new(Rgb(0xfff5d4, dark ? 0.20 : 0.64), 0),
+                    new(Rgb(0xffefc2, dark ? 0.12 : 0.37), 0.45),
+                    new(Rgb(0xffe5ae, 0), 1)
+                }
             };
-            dc.DrawRectangle(wash, null, bounds);
-            var shade = new LinearGradientBrush(Rgb(0x241f26, 0.47), Rgb(0x241f26, 0), 90);
-            shade.GradientStops.Add(new GradientStop(Rgb(0x241f26, 0.02), 0.48));
-            dc.DrawRectangle(shade, null, new Rect(0, 0, g.Width, g.Axis));
-            int apron = parchment ? 0xffddb3 : 0xcddaff;
-            dc.DrawRectangle(new LinearGradientBrush(Rgb(apron, 0), Rgb(apron, dark ? 0.07 : 0.23), 90),
-                null, new Rect(0, g.Axis, g.Width, g.Height - g.Axis));
-            dc.PushOpacity(dark ? 0.28 : 0.95);
-            dc.DrawImage(Lamp.Value, new Rect(x - 800*g.Scale, g.Axis - 813*g.Scale, 1600*g.Scale, 800*g.Scale));
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, g.Width, g.Axis)));
+            dc.DrawEllipse(light, null, position, radius, radius);
             dc.Pop();
-        } else {
-            dc.DrawRectangle(PaperTheme.For(Preferences.Theme).PaperBrush, null, bounds);
         }
 
         dc.PushTransform(new TranslateTransform(x, g.Axis));

@@ -29,6 +29,8 @@ F11            Toggle full screen
 Escape         Close controls, library, or full screen
 
 Move the pointer below the rail to show controls. Start typing to hide them.
+The main lamp stays put when you scroll, click, or select text. Editing moves it.
+Use the light button or Ctrl+, to toggle a second light that follows the pointer.
 The three-dot menu includes import/export, Trash, Restore, and Open Notes Folder.
 This edition works offline and does not connect to Apple Notes.
 

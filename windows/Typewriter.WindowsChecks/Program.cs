@@ -28,11 +28,12 @@ internal static class Program
             catch (Exception error) { failed++; Console.WriteLine($"FAIL: {name}: {error}"); }
         }
         void CheckCaret(string name) => Check(name, () => {
-            Drain(window); window.Page.PinCursor(false); Drain(window);
+            Drain(window);
             var editor = window.Page.Editor;
             var rect = editor.GetRectFromCharacterIndex(editor.SelectionStart + editor.SelectionLength);
             Expect(!rect.IsEmpty, "No native insertion rectangle");
             var point = editor.TranslatePoint(rect.TopLeft, window.Page);
+            Expect(Math.Abs(window.Page.LampX - rect.Left) < 2, $"Lamp at {window.Page.LampX}, expected {rect.Left}");
             var gap = window.Page.RailY - point.Y;
             Expect(Math.Abs(gap - 57 * session.Preferences.FontSize / 17) < 6, $"Caret is {gap:0.0}pt above rail at {point}; expected close to active line");
         });
@@ -74,20 +75,50 @@ internal static class Program
         window.Page.Editor.SelectedText = text;
         CheckCaret("Large paste and soft wrapping stay pinned");
         Check("Writing hides the controls", () => Expect(!window.ControlsVisible, "Controls stayed visible"));
-        window.Page.Editor.SelectAll();
-        CheckCaret("Select All keeps the final line at the rail");
-        var middle = window.Page.Editor.Text.IndexOf("Line 55:", StringComparison.Ordinal);
-        window.Page.Editor.Select(middle, 0);
-        CheckCaret("A caret in the middle of a long note stays at its clicked line");
-        window.Page.Editor.Select(middle - 120, 142);
-        CheckCaret("A highlight follows its last line");
-        Check("Guide sits at the last column of a highlight", () => {
-            var rect = window.Page.Editor.GetRectFromCharacterIndex(middle + 22);
-            var image = Render(window.Page);
+        var page = window.Page;
+        var viewport = (ScrollViewer)VisualTreeHelper.GetChild(page, 1);
+        page.PinCursor(false); Drain(window);
+        var parkedX = page.LampX;
+        var bottom = viewport.VerticalOffset;
+        viewport.ScrollToVerticalOffset(bottom - 400); Drain(window);
+        var scrolled = viewport.VerticalOffset;
+        int RedAt(double x, double y) {
             var pixel = new byte[4];
-            image.CopyPixels(new Int32Rect((int)rect.Left, (int)window.Page.RailY - 31, 1, 1), pixel, 4, 0);
-            Expect(pixel[2] < 110, "Missing guide under the selection endpoint");
+            Render(page).CopyPixels(new Int32Rect((int)x, (int)y, 1, 1), pixel, 4, 0);
+            return pixel[2];
+        }
+        void ExpectParked() {
+            Drain(window);
+            Expect(Math.Abs(page.LampX - parkedX) < 1, "Lamp followed a selection");
+            Expect(Math.Abs(viewport.VerticalOffset - scrolled) < 1, "Page jumped to the caret");
+            Expect(RedAt(parkedX + 20, page.RailY - 23) > 210, "Beam disappeared");
+        }
+        Check("Scrolling leaves the lamp on", () => {
+            Expect(scrolled < bottom - 390, "Page did not scroll");
+            ExpectParked();
         });
+        var middle = page.Editor.Text.IndexOf("Line 55:", StringComparison.Ordinal);
+        Check("Caret placement keeps the page and lamp still", () => { page.Editor.Select(middle, 0); ExpectParked(); });
+        Check("Highlighting leaves the lamp parked", () => { page.Editor.Select(middle - 120, 142); ExpectParked(); });
+        Check("Select All preserves the reading position", () => { page.Editor.SelectAll(); ExpectParked(); });
+        page.Editor.Select(middle + 5, 0);
+        Check("Pointer light is optional and independent", () => {
+            var point = new Point(page.ActualWidth - 70, 170);
+            var baseline = RedAt(point.X, point.Y);
+            page.UpdatePointer(point);
+            Expect(RedAt(point.X, point.Y) == baseline, "Pointer light started enabled");
+            page.Configure(session.Selected, session.Preferences with { Flashlight = true });
+            page.UpdatePointer(point); ExpectParked();
+            Expect(RedAt(point.X, point.Y) > baseline + 30, "No light at the pointer");
+            page.UpdatePointer(new Point(130, 220)); ExpectParked();
+            Expect(RedAt(point.X, point.Y) == baseline, "Flashlight did not follow the pointer");
+            Snapshot(page, Path.Combine(artifacts, "windows-flashlight.png"));
+            page.UpdatePointer(point); page.UpdatePointer(null);
+            Expect(RedAt(point.X, point.Y) == baseline, "Pointer light remained after exiting");
+        });
+        page.Configure(session.Selected, session.Preferences);
+        page.Editor.SelectedText = "X";
+        CheckCaret("Typing after scrolling moves the lamp to the edit");
         window.Page.Editor.CaretIndex = window.Page.Editor.Text.Length;
         window.Page.Editor.SelectedText = "\nÉcrire encore. 🌧️\n";
         CheckCaret("Unicode and trailing newline stay pinned");
@@ -103,8 +134,10 @@ internal static class Program
         window.Width = 760; window.Height = 570; window.ToggleLibrary();
         CheckCaret("Small window with library reflows correctly");
         window.Page.Editor.CaretIndex = 10;
+        window.Page.Editor.SelectedText = "X";
         CheckCaret("Editing an earlier line follows the cursor");
         window.Page.Editor.CaretIndex = window.Page.Editor.Text.Length;
+        window.Page.Editor.SelectedText = "X"; Drain(window);
         window.Page.PinCursor(false); Drain(window);
         Snapshot(window.Content as FrameworkElement, Path.Combine(artifacts, "windows-narrow.png"));
         window.NewNote();

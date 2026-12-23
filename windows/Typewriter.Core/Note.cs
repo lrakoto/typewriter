@@ -26,7 +26,7 @@ public sealed record Preferences
 {
     public Guid? SelectedNote { get; init; }
     public string Theme { get; init; } = "linen";
-    public bool Spotlight { get; init; } = true;
+    public bool Flashlight { get; init; }
     public bool KeySounds { get; init; }
     public double FontSize { get; init; } = 17;
     public double Volume { get; init; } = 0.25;

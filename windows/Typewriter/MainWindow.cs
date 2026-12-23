@@ -72,7 +72,7 @@ public sealed class MainWindow : Window
         footer.Children.Add(IconButton("\uE70F", "New note · Ctrl+N", NewNote));
         var tools = new StackPanel { Orientation = Orientation.Horizontal };
         soundButton = IconButton("\uE74F", "Toggle mechanical key sounds", () => ChangePreferences(Session.Preferences with { KeySounds = !Session.Preferences.KeySounds }));
-        lightButton = IconButton("\uEA80", "Toggle spotlight", () => ChangePreferences(Session.Preferences with { Spotlight = !Session.Preferences.Spotlight }));
+        lightButton = IconButton("\uEA80", "Toggle pointer flashlight", () => ChangePreferences(Session.Preferences with { Flashlight = !Session.Preferences.Flashlight }));
         settingsButton = IconButton("\uE713", "Writing preferences · Ctrl+,", OpenPreferences);
         tools.Children.Add(soundButton); tools.Children.Add(lightButton); tools.Children.Add(settingsButton);
         var menuButton = IconButton("\uE712", "Note actions", () => { });
@@ -328,7 +328,7 @@ public sealed class MainWindow : Window
         words.Foreground = status.Foreground = Theme.InkBrush(0.55);
         foreach (var button in Descendants<Button>(root)) button.Foreground = Theme.InkBrush(0.7);
         if (soundButton is not null) soundButton.Content = Session.Preferences.KeySounds ? "\uE767" : "\uE74F";
-        if (lightButton is not null) lightButton.Opacity = Session.Preferences.Spotlight ? 1 : 0.4;
+        if (lightButton is not null) lightButton.Opacity = Session.Preferences.Flashlight ? 1 : 0.4;
         if (preferencesPopup.Child is Border popupBorder) {
             popupBorder.Background = Theme.PaperBrush;
             popupBorder.BorderBrush = Theme.InkBrush(0.2);
@@ -356,8 +356,8 @@ public sealed class MainWindow : Window
         var sizeLabel = new TextBlock { Text = $"Type size · {Session.Preferences.FontSize:0}", Margin = new Thickness(0, 0, 0, 8) }; panel.Children.Add(sizeLabel);
         var size = new Slider { Minimum = 14, Maximum = 24, TickFrequency = 1, IsSnapToTickEnabled = true, Value = Session.Preferences.FontSize, Margin = new Thickness(0, 0, 0, 18) };
         size.ValueChanged += (_, _) => { sizeLabel.Text = $"Type size · {size.Value:0}"; ChangePreferences(Session.Preferences with { FontSize = size.Value }); }; panel.Children.Add(size);
-        var spotlight = new CheckBox { Content = "Follow the cursor with light", IsChecked = Session.Preferences.Spotlight, Margin = new Thickness(0, 0, 0, 14) };
-        spotlight.Click += (_, _) => ChangePreferences(Session.Preferences with { Spotlight = spotlight.IsChecked == true }); panel.Children.Add(spotlight);
+        var flashlight = new CheckBox { Content = "Flashlight follows the mouse pointer", IsChecked = Session.Preferences.Flashlight, Margin = new Thickness(0, 0, 0, 14) };
+        flashlight.Click += (_, _) => ChangePreferences(Session.Preferences with { Flashlight = flashlight.IsChecked == true }); panel.Children.Add(flashlight);
         var sounds = new CheckBox { Content = "Mechanical key sounds", IsChecked = Session.Preferences.KeySounds, Margin = new Thickness(0, 0, 0, 12) };
         var volume = new Slider { Minimum = 0, Maximum = 0.7, Value = Session.Preferences.Volume, IsEnabled = Session.Preferences.KeySounds, Margin = new Thickness(0, 0, 0, 18) };
         sounds.Click += (_, _) => { ChangePreferences(Session.Preferences with { KeySounds = sounds.IsChecked == true }); volume.IsEnabled = Session.Preferences.KeySounds; };

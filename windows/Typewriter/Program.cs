@@ -35,11 +35,11 @@ internal static class PortableSmokeTest
             using var library = new PortableLibrary(AppContext.BaseDirectory);
             var session = new NoteSession(library);
             if (args.Contains("--verify-existing")) {
-                if (session.Selected?.Title != "Portable check" || session.Selected.Text != "Travelling with the folder. 🌿")
+                if (!session.Preferences.Flashlight || session.Selected?.Title != "Portable check" || session.Selected.Text != "Travelling with the folder. 🌿")
                     throw new InvalidDataException("The portable note did not survive moving the folder.");
             } else {
                 session.Create("Portable check", "Travelling with the folder. 🌿");
-                session.Preferences = session.Preferences with { Theme = "parchment", KeySounds = true };
+                session.Preferences = session.Preferences with { Theme = "parchment", KeySounds = true, Flashlight = true };
                 session.SavePreferences(); session.Flush();
             }
             var app = new Application();
