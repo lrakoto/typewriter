@@ -37,7 +37,7 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
     private var updating = false
     private var pinning = false
     private var cursorX: CGFloat = 0
-    private var targetX: CGFloat = 0
+    private(set) var targetX: CGFloat = 0
     private var motionTimer: Timer?
     private var lastSize: NSSize = .zero
     private var initialSelection = false
@@ -173,28 +173,25 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
     }
 
     private func pinCursor(animated: Bool) {
-        guard !pinning, !updating else { return }
+        guard !pinning, !updating, !editor.trackingSelection else { return }
         pinning = true
         defer { pinning = false }
         guard bounds.width > 0, let manager = editor.layoutManager, let container = editor.textContainer else { return }
         manager.ensureLayout(for: container)
         let range = editor.selectedRange()
-        let character = min(range.location, (editor.string as NSString).length)
-        let rect: NSRect
-        if character == (editor.string as NSString).length && (editor.string.isEmpty || editor.string.hasSuffix("\n")) {
-            rect = manager.extraLineFragmentRect
-        } else if manager.numberOfGlyphs > 0 {
-            let glyph = manager.glyphIndexForCharacter(at: min(character, (editor.string as NSString).length - 1))
-            let line = manager.lineFragmentRect(forGlyphAt: min(glyph, manager.numberOfGlyphs - 1), effectiveRange: nil)
-            var x = manager.location(forGlyphAt: min(glyph, manager.numberOfGlyphs - 1)).x
-            if character == (editor.string as NSString).length {
-                let glyphBounds = manager.boundingRect(forGlyphRange: NSRange(location: manager.numberOfGlyphs - 1, length: 1), in: container)
-                x = glyphBounds.maxX
-            }
-            rect = NSRect(x: x, y: line.minY, width: 2, height: line.height)
-        } else { rect = .zero }
-        let y = editor.textContainerOrigin.y + rect.minY
-        let desiredScroll = max(0, y - geometry.lineTop)
+        guard range.location != NSNotFound else { return }
+        let length = editor.textStorage?.length ?? 0
+        // AppKit ranges and layout manager indexes both use UTF-16 offsets.
+        // NSMaxRange is the caret for an insertion and the end for a selection.
+        let character = min(NSMaxRange(range), length)
+        let line: NSRect
+        if manager.numberOfGlyphs == 0 || (character == length && !manager.extraLineFragmentRect.isEmpty) {
+            line = manager.extraLineFragmentRect
+        } else {
+            let glyph = manager.glyphIndexForCharacter(at: min(character, length - 1))
+            line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        }
+        let desiredScroll = max(0, editor.textContainerOrigin.y + line.minY - geometry.lineTop)
         let lastLine = manager.numberOfGlyphs > 0 && manager.extraLineFragmentRect.isEmpty
             ? manager.lineFragmentRect(forGlyphAt: max(0, manager.numberOfGlyphs - 1), effectiveRange: nil)
             : manager.extraLineFragmentRect
@@ -205,7 +202,14 @@ final class TypewriterPage: NSView, NSTextViewDelegate {
         pinnedOrigin = scrollView.contentView.bounds.minY
         scrollChanged()
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        targetX = max(35, min(bounds.width - 35, editor.textContainerOrigin.x + rect.minX))
+        // TextKit only returns screen coordinates for a visible line. Once
+        // scrolled, measure the insertion point rather than the last glyph's ink.
+        guard let window = editor.window else { return }
+        let insertion = NSRange(location: character, length: 0)
+        let screen = editor.firstRect(forCharacterRange: insertion, actualRange: nil)
+        guard screen.height > 0 else { return }
+        let caret = editor.convert(window.convertFromScreen(screen), from: nil)
+        targetX = max(35, min(bounds.width - 35, caret.minX))
         if !animated || cursorX == 0 || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             motionTimer?.invalidate()
             motionTimer = nil
@@ -276,6 +280,19 @@ private final class PaperClipView: NSClipView {
 
 final class TypewriterTextView: NSTextView {
     var pinRequested: (() -> Void)?
+    private(set) var trackingSelection = false
+
+    override func mouseDown(with event: NSEvent) {
+        // NSTextView tracks clicks and drags inside mouseDown. Moving the
+        // document while it hit-tests can turn one click into a long selection.
+        trackingSelection = true
+        defer {
+            trackingSelection = false
+            pinRequested?()
+        }
+        super.mouseDown(with: event)
+    }
+
     // NSTextView normally adds scrolling context after insertion. In typewriter
     // mode the page owns that position, including large pastes and soft wraps.
     override func scrollRangeToVisible(_ range: NSRange) {

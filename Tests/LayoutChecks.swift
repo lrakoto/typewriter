@@ -94,6 +94,26 @@ struct LayoutChecks {
         check("Small window reflows the document", size: 24)
         page.editor.setSelectedRange(NSRange(location: 10, length: 0))
         check("Editing an earlier line", size: 24)
+        let sampleLines = (1...90).map { "Line \($0) 🌧️ Some words for the lamp." }.joined(separator: "\n")
+        configure(sampleLines)
+        func checkSelection(_ label: String, _ range: NSRange) {
+            page.editor.setSelectedRange(range)
+            page.layoutSubtreeIfNeeded()
+            let end = NSRange(location: NSMaxRange(range), length: 0)
+            let screen = page.editor.firstRect(forCharacterRange: end, actualRange: nil)
+            let caret = page.convert(window.convertFromScreen(screen), from: nil)
+            verify(label, page.editor.selectedRange() == range &&
+                   abs(page.targetX - caret.minX) < 2 &&
+                   abs(page.geometry.axis - caret.minY - 61) < 3)
+        }
+        let words = (sampleLines as NSString).range(of: "Line 50 🌧️ Some words")
+        let point = NSRange(location: NSMaxRange(words), length: 0)
+        checkSelection("Caret stays in the middle of the document", point)
+        checkSelection("Word highlight follows its end after emoji", words)
+        checkSelection("Multiline selection stays on the end line", NSRange(location: 5, length: point.location - 5))
+        checkSelection("Select All follows the last character", NSRange(location: 0, length: (sampleLines as NSString).length))
+        configure(sampleLines + "\n")
+        checkSelection("Select All includes the final empty line", NSRange(location: 0, length: (sampleLines as NSString).length + 1))
         configure("One short note.")
         check("Switching to a short note", size: 17)
         window.close()
