@@ -48,9 +48,9 @@ Move the pointer below the rail or press **⇧⌘T** to show the controls. They 
 - **⇧⌘L** opens the library. Search covers titles and note text.
 - **⌘O** imports UTF-8 `.txt` or `.md` files. **⇧⌘E** exports the current note.
 - **⌃⌘F** toggles full screen. **⌘,** opens writing settings.
-- The bottom controls toggle key sounds and the spotlight. Writing preferences offer Linen, Parchment, and Midnight paper, type size, and sound volume.
+- The bottom controls toggle key sounds and an optional flashlight that follows the mouse pointer. Writing preferences offer Linen, Parchment, and Midnight paper, type size, and sound volume.
 - Move notes to Trash through the Note menu or a library item's context menu. Open Trash, select a note, and choose Restore to recover it.
-- Normal Mac selection, copy/paste, and undo/redo are supported. The active line stays above the rail. Scroll to read earlier text with even lighting. Typing brings the lamp back.
+- Normal Mac selection, copy/paste, and undo/redo are supported. The main lamp stays lit and holds its position as you scroll, click, or select text. Editing brings the current line to the rail and moves the lamp to the insertion point.
 
 ## Validation
 

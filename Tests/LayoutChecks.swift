@@ -24,14 +24,14 @@ struct LayoutChecks {
             let caret = page.convert(window.convertFromScreen(screenRect), from: nil)
             let gap = page.geometry.axis - caret.minY
             let visible = page.scrollView.frame.insetBy(dx: -2, dy: -2).contains(caret.origin)
-            let passed = abs(gap - 61 * size / 17) <= 5 && visible
+            let passed = abs(gap - 61 * size / 17) <= 5 && visible && abs(page.targetX - caret.minX) < 2
             count += 1
             if !passed { failures += 1 }
             print("\(passed ? "PASS" : "FAIL"): \(label) (caret gap \(Int(gap))pt)")
         }
         func configure(_ text: String, size: CGFloat = 17, newID: UUID = UUID()) {
             page.configure(id: newID, text: text, size: size, theme: .linen,
-                           spotlight: true, sounds: false, volume: 0, editable: true)
+                           flashlight: false, sounds: false, volume: 0, editable: true)
             page.layoutSubtreeIfNeeded()
         }
 
@@ -88,32 +88,67 @@ struct LayoutChecks {
         page.editor.insertText("Still on the line.", replacementRange: page.editor.selectedRange())
         check("Insertion after a long paste", size: 17)
         let text = page.editor.string
-        page.configure(id: id, text: text, size: 24, theme: .linen, spotlight: true, sounds: false, volume: 0, editable: true)
+        page.configure(id: id, text: text, size: 24, theme: .linen, flashlight: false, sounds: false, volume: 0, editable: true)
         check("Type size changes", size: 24)
         window.setContentSize(NSSize(width: 760, height: 540))
         check("Small window reflows the document", size: 24)
         page.editor.setSelectedRange(NSRange(location: 10, length: 0))
+        page.editor.insertText("a", replacementRange: page.editor.selectedRange())
         check("Editing an earlier line", size: 24)
         let sampleLines = (1...90).map { "Line \($0) 🌧️ Some words for the lamp." }.joined(separator: "\n")
-        configure(sampleLines)
+        configure(sampleLines, newID: id)
+        clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - 300))
+        let parked = page.targetX
+        let readingPosition = clip.bounds.minY
+        let before = capture("scroll")
+        verify("Scrolling preserves the bright beam", sample(before, x: parked + 20, above: 23).redComponent > 0.85)
         func checkSelection(_ label: String, _ range: NSRange) {
             page.editor.setSelectedRange(range)
+            page.editor.scrollRangeToVisible(range)
             page.layoutSubtreeIfNeeded()
-            let end = NSRange(location: NSMaxRange(range), length: 0)
-            let screen = page.editor.firstRect(forCharacterRange: end, actualRange: nil)
-            let caret = page.convert(window.convertFromScreen(screen), from: nil)
             verify(label, page.editor.selectedRange() == range &&
-                   abs(page.targetX - caret.minX) < 2 &&
-                   abs(page.geometry.axis - caret.minY - 61) < 3)
+                   page.targetX == parked && clip.bounds.minY == readingPosition)
         }
         let words = (sampleLines as NSString).range(of: "Line 50 🌧️ Some words")
         let point = NSRange(location: NSMaxRange(words), length: 0)
-        checkSelection("Caret stays in the middle of the document", point)
-        checkSelection("Word highlight follows its end after emoji", words)
-        checkSelection("Multiline selection stays on the end line", NSRange(location: 5, length: point.location - 5))
-        checkSelection("Select All follows the last character", NSRange(location: 0, length: (sampleLines as NSString).length))
+        checkSelection("Moving the caret keeps the lamp and page still", point)
+        checkSelection("Word highlight after emoji preserves reading position", words)
+        checkSelection("Multiline selection stays put", NSRange(location: 5, length: point.location - 5))
+        checkSelection("Select All preserves the reading position", NSRange(location: 0, length: (sampleLines as NSString).length))
+        checkSelection("Returning to a word keeps the lamp still", words)
+        let mouse = CGPoint(x: page.bounds.width - 40, y: 160)
+        func intensity(_ image: NSBitmapImageRep) -> CGFloat {
+            sample(image, x: mouse.x, above: page.geometry.axis - mouse.y).redComponent
+        }
+        func movePointer(_ point: CGPoint) {
+            let event = NSEvent.mouseEvent(with: .mouseMoved, location: page.convert(point, to: nil),
+                                           modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                           context: nil, eventNumber: 1, clickCount: 0, pressure: 0)!
+            page.mouseMoved(with: event)
+        }
+        movePointer(mouse)
+        verify("Pointer flashlight starts off", intensity(capture("off")) == intensity(before))
+        page.configure(id: id, text: sampleLines, size: 17, theme: .linen, flashlight: true, sounds: false, volume: 0, editable: true)
+        movePointer(mouse)
+        verify("Pointer tracking is enabled over the editor", page.trackingAreas.contains { $0.options.contains(.mouseMoved) })
+        let lit = capture("flashlight")
+        verify("Pointer light brightens paper independently", intensity(lit) > intensity(before) + 0.12 &&
+               sample(lit, x: parked + 20, above: 23).redComponent > 0.85)
+        movePointer(CGPoint(x: 180, y: 215))
+        verify("Flashlight follows the mouse", intensity(capture("moved")) == intensity(before))
+        movePointer(mouse)
+        movePointer(CGPoint(x: -1, y: 5))
+        verify("Pointer exit clears the extra light", intensity(capture("exit")) == intensity(before))
+        movePointer(mouse)
+        configure(sampleLines, newID: id)
+        verify("Switching flashlight off preserves reading position", intensity(capture("disabled")) == intensity(before) &&
+               page.targetX == parked && clip.bounds.minY == readingPosition)
+        page.editor.insertText("New words", replacementRange: page.editor.selectedRange())
+        check("Typing over the selection resumes at the edit", size: 17)
         configure(sampleLines + "\n")
-        checkSelection("Select All includes the final empty line", NSRange(location: 0, length: (sampleLines as NSString).length + 1))
+        let lastX = page.targetX
+        page.editor.selectAll(nil)
+        verify("Select All with trailing newline leaves lamp still", page.targetX == lastX)
         configure("One short note.")
         check("Switching to a short note", size: 17)
         window.close()

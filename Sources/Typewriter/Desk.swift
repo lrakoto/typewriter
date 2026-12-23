@@ -64,43 +64,48 @@ final class Desk {
     }()
 
     func draw(_ c: CGContext, geometry g: DeskGeometry, x: CGFloat, theme: PaperTheme,
-              illuminated: Bool, strike: CGFloat) {
+              pointer: CGPoint?, strike: CGFloat) {
         let bounds = CGRect(origin: .zero, size: g.size)
         let night = theme == .midnight
         let parchment = theme == .parchment
         let axis = g.axis
         c.saveGState()
         c.clip(to: bounds)
-        if illuminated {
-            // Cool reflected light on the left side of the sheet.
-            let shades: [UInt32] = night ? [0x333843, 0x24252b, 0x151518] :
-                parchment ? [0xb7a28a, 0x9b8d79, 0x817062] : [0x878c9b, 0x7e808a, 0x656469]
-            ramp(c, bounds, shades, horizontal: true)
+        // Cool reflected light on the left side of the sheet.
+        let shades: [UInt32] = night ? [0x333843, 0x24252b, 0x151518] :
+            parchment ? [0xb7a28a, 0x9b8d79, 0x817062] : [0x878c9b, 0x7e808a, 0x656469]
+        ramp(c, bounds, shades, horizontal: true)
+        c.saveGState()
+        c.translateBy(x: bounds.width * 0.13, y: axis * 0.34)
+        c.scaleBy(x: bounds.width * 0.80, y: axis * 0.86)
+        let reflection = color(parchment ? 0xffecd0 : 0xe0ebff)
+        let wash = gradient([reflection.withAlphaComponent(night ? 0.09 : 0.70), reflection.withAlphaComponent(0)])
+        c.drawRadialGradient(wash, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+        c.restoreGState()
+        let shade = color(0x241f26)
+        c.drawLinearGradient(gradient([shade.withAlphaComponent(0.47), shade.withAlphaComponent(0.02), shade.withAlphaComponent(0)], [0,0.48,1]),
+                             start: .zero, end: CGPoint(x: 0, y: axis), options: [])
+        let apron = color(parchment ? 0xffddb3 : 0xcddaff)
+        c.drawLinearGradient(gradient([apron.withAlphaComponent(0), apron.withAlphaComponent(night ? 0.07 : 0.23)]),
+                             start: CGPoint(x: 0, y: axis), end: CGPoint(x: 0, y: bounds.maxY), options: [])
+        if palette != theme || lamp == nil {
+            palette = theme
+            lamp = Self.projection(night: night)
+        }
+        if let lamp {
+            let s = g.scale
+            c.interpolationQuality = .high
+            c.draw(lamp, in: CGRect(x: x - 800*s, y: axis - 813*s, width: 1600*s, height: 800*s))
+        }
+        if let pointer, pointer.y < axis {
+            let light = gradient([color(0xfff5d4).withAlphaComponent(night ? 0.20 : 0.64),
+                                  color(0xffefc2).withAlphaComponent(night ? 0.12 : 0.37),
+                                  color(0xffe5ae).withAlphaComponent(0)], [0, 0.45, 1])
             c.saveGState()
-            c.translateBy(x: bounds.width * 0.13, y: axis * 0.34)
-            c.scaleBy(x: bounds.width * 0.80, y: axis * 0.86)
-            let reflection = color(parchment ? 0xffecd0 : 0xe0ebff)
-            let wash = gradient([reflection.withAlphaComponent(night ? 0.09 : 0.70), reflection.withAlphaComponent(0)])
-            c.drawRadialGradient(wash, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            c.clip(to: CGRect(x: 0, y: 0, width: bounds.width, height: axis))
+            c.drawRadialGradient(light, startCenter: pointer, startRadius: 0,
+                                 endCenter: pointer, endRadius: 135 * g.scale, options: [])
             c.restoreGState()
-            let shade = color(0x241f26)
-            c.drawLinearGradient(gradient([shade.withAlphaComponent(0.47), shade.withAlphaComponent(0.02), shade.withAlphaComponent(0)], [0,0.48,1]),
-                                 start: .zero, end: CGPoint(x: 0, y: axis), options: [])
-            let apron = color(parchment ? 0xffddb3 : 0xcddaff)
-            c.drawLinearGradient(gradient([apron.withAlphaComponent(0), apron.withAlphaComponent(night ? 0.07 : 0.23)]),
-                                 start: CGPoint(x: 0, y: axis), end: CGPoint(x: 0, y: bounds.maxY), options: [])
-            if palette != theme || lamp == nil {
-                palette = theme
-                lamp = Self.projection(night: night)
-            }
-            if let lamp {
-                let s = g.scale
-                c.interpolationQuality = .high
-                c.draw(lamp, in: CGRect(x: x - 800*s, y: axis - 813*s, width: 1600*s, height: 800*s))
-            }
-        } else {
-            c.setFillColor(theme.paper.cgColor)
-            c.fill(bounds)
         }
 
         c.saveGState()

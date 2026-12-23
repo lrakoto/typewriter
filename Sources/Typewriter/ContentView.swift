@@ -5,7 +5,7 @@ struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("paperTheme") private var themeName = "linen"
     @AppStorage("keySounds") private var sounds = false
-    @AppStorage("spotlight") private var spotlight = true
+    @AppStorage("flashlight") private var flashlight = false
     @AppStorage("fontSize") private var fontSize = 17.0
     @AppStorage("soundVolume") private var volume = 0.25
     @State private var belowRail = false
@@ -47,7 +47,7 @@ struct ContentView: View {
             let desk = DeskGeometry(size: proxy.size, typeSize: fontSize)
             ZStack(alignment: .bottom) {
                 WritingSurface(noteID: note.id, text: note.text, fontSize: fontSize, theme: theme,
-                               spotlight: spotlight, sounds: sounds, volume: volume, editable: note.deletedAt == nil,
+                               flashlight: flashlight, sounds: sounds, volume: volume, editable: note.deletedAt == nil,
                                onChange: { text in
                                    model.updateText(text)
                                    model.controlsVisible = false
@@ -96,7 +96,7 @@ struct ContentView: View {
                     .help(model.saveStatus).padding(.horizontal, 6)
             }
             tool(sounds ? "speaker.wave.2" : "speaker.slash", sounds ? "Mute typing" : "Enable key sounds") { sounds.toggle() }
-            tool(spotlight ? "lightbulb" : "lightbulb.slash", "Toggle spotlight") { spotlight.toggle() }
+            tool(flashlight ? "flashlight.on.fill" : "flashlight.off.fill", "Toggle pointer flashlight") { flashlight.toggle() }
             tool("slider.horizontal.3", "Writing settings (⌘,)") { model.settingsVisible.toggle() }
                 .popover(isPresented: $model.settingsVisible, arrowEdge: .top) { preferences }
         }
@@ -126,7 +126,7 @@ struct ContentView: View {
                 Slider(value: $fontSize, in: 14...24, step: 1).accessibilityLabel("Type size")
                 Text("\(Int(fontSize))").monospacedDigit().frame(width: 25)
             }
-            Toggle("Spotlight", isOn: $spotlight)
+            Toggle("Flashlight follows the pointer", isOn: $flashlight)
             Toggle("Mechanical key sounds", isOn: $sounds)
             HStack {
                 Image(systemName: "speaker.wave.1")
